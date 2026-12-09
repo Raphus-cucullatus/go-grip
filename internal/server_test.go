@@ -102,6 +102,37 @@ func TestMarkdownResponsesDisableCaching(t *testing.T) {
 	}
 }
 
+func TestMarkdownResponsesLoadTableOfContentsAssets(t *testing.T) {
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(tmpDir, "README.md"), []byte("# Hello\n"), 0o644); err != nil {
+		t.Fatalf("write README.md: %v", err)
+	}
+
+	server := NewServer("localhost", 6419, false, false, false, NewParser(nil), nil)
+	handler := server.newHandler(http.Dir(tmpDir))
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/README.md", nil))
+
+	for _, asset := range []string{
+		`<link rel="stylesheet" href="/static/css/toc.css" />`,
+		`<script src="/static/js/toc.js"></script>`,
+	} {
+		if !strings.Contains(recorder.Body.String(), asset) {
+			t.Errorf("expected Markdown response to load %s", asset)
+		}
+	}
+
+	for _, path := range []string{"/static/css/toc.css", "/static/js/toc.js"} {
+		recorder = httptest.NewRecorder()
+		handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))
+		if recorder.Code != http.StatusOK {
+			t.Errorf("%s: status %d, want %d", path, recorder.Code, http.StatusOK)
+		}
+	}
+}
+
 func TestHandlerTraversalRejected(t *testing.T) {
 	t.Parallel()
 
